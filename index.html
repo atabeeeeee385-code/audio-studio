@@ -342,7 +342,11 @@ function stopStream() {
    more energy at that frequency at that moment.
    ===================================================================== */
 
+const lastWave = new Map();
+
 function drawWaveform(canvas, samples) {
+  lastWave.set(canvas, samples);
+  if (canvas.width < 2) return;   // the canvas has no size while its page is hidden
   const ctx = canvas.getContext("2d");
   const width = canvas.width;
   const height = canvas.height;
@@ -943,13 +947,23 @@ function showPage(name) {
   document.querySelectorAll("nav button").forEach((button) => {
     button.classList.toggle("active", button.dataset.page === name);
   });
+
+  // a canvas that was hidden when the page loaded has no size yet, so it is
+  // measured now and whatever was drawn on it before is drawn again
+  const section = $("page-" + name);
+  section.querySelectorAll("canvas").forEach((canvas) => {
+    setupCanvas(canvas);
+    if (lastWave.has(canvas)) drawWaveform(canvas, lastWave.get(canvas));
+  });
 }
 
 function setupCanvas(canvas) {
-  // the canvas has a fixed pixel size, so the drawing is not stretched
+  // the canvas gets a real pixel size once, while it is visible
   const ratio = window.devicePixelRatio || 1;
-  canvas.width = Math.round(canvas.clientWidth * ratio);
-  canvas.height = Math.round(canvas.clientHeight * ratio);
+  const width = canvas.clientWidth || 640;
+  const height = canvas.clientHeight || 110;
+  canvas.width = Math.round(width * ratio);
+  canvas.height = Math.round(height * ratio);
 }
 
 document.querySelectorAll("nav button").forEach((button) => {
