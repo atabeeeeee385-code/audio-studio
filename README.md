@@ -1,87 +1,83 @@
-# Audio Studio
+# Audio Studio - استوديو البيانات الصوتية
 
-A two-page browser app for voices: enroll three speakers with five clips each, then identify a new recording against them. One HTML file, no build step, no libraries, no server, no uploads.
+A two-tab browser app for building a small voice dataset and then testing it: record three speakers, five sentences each, and then let the page tell you which of the three is talking. One HTML file, no build step, no libraries, no server, no uploads. The interface is in Arabic.
 
 Live page: https://atabeeeeee385-code.github.io/audio-studio/
 
-![Page 1: enrolling clips](docs/enroll-page.png)
+![Tab 1: collecting the clips](docs/data-tab.png)
 
-![Page 2: identifying a voice](docs/identify-page.png)
+![Tab 2: identifying a voice](docs/test-tab.png)
 
-**AI assistance disclosure.** This project was built with AI assistance under my direction. I set the scope, the two pages, the matching method and what the app has to show. The code and this README were written together with an AI assistant, line by line, and every function and every number on this page is something I can explain and defend.
+**AI assistance disclosure.** This project was built with AI assistance under my direction. I set the scope, the two tabs, the sentences, the interface and the matching method. The code and this README were written together with an AI assistant, line by line, and every function and every number on this page is something I can explain and defend.
 
 ## What it is
 
-The audio course project (مشروع الصوتيات), built as one page that runs in the browser:
+The audio course project (مشروع الصوتيات): 3 speakers × 5 sentences = 15 clips, live waveform and spectrogram, a dataset download, and a test tab that identifies the speaker of a new recording.
 
-- **Page 1** records clips from the microphone, shows a live waveform and a live spectrogram while recording, keeps five clips for each of three speakers, and packs everything into a ZIP file.
-- **Page 2** takes a recorded or uploaded clip, compares it with the enrolled clips, and shows which speaker it belongs to and how close the match is.
+Everything happens inside the page. The microphone stream is never uploaded anywhere, because there is nowhere to upload it to.
 
-Everything happens locally in the page. The microphone stream never leaves the browser and there is no backend to send it to.
+## Tab 1 - البيانات (the data)
 
-## Page 1: enrolling
+Pick one of the three voices (`صوت 1` = ali, `صوت 2` = sara, `صوت 3` = omar), read the sentence that appears, and press **سجّل 3 ثواني**. The page records exactly three seconds and shows the waveform live while you speak. Each of the fifteen slots then keeps its own small waveform and its duration, so a bad take is visible before you move on.
 
-Pick a speaker (A, B or C), press **Record a clip**, speak, and the clip is added to that speaker. Recording stops by itself after four seconds or when you press Stop. The two canvases are live while recording:
+Under the grid, the analysis panel shows a spectrogram of one clip per speaker, and the footer line counts what you have (for example `15 من 15 · إجمالي 47.3 ثانية · 16 kHz · mono · 16-bit`).
 
-- the **waveform** is the raw signal, so you can see how loud it is and whether it clips;
-- the **spectrogram** is a thin column per frame, time to the right and frequency up the page, brighter where there is more energy. Vowels show up as horizontal bands at the frequencies the mouth shape boosts (the formants), which is exactly what the matching uses.
+Three exports:
 
-Each speaker holds five clips; the grid shows which slots are filled and how long each clip is. **Download ZIP of all clips** writes `speaker-A/clip-1.wav` … `speaker-C/clip-5.wav` plus a `manifest.json` that also carries the 24 numbers computed for each clip.
+- **نزّل الداتاسيت (ZIP)** - every recorded clip as `dataset/<speaker>/<speaker>_<n>.wav`, 16 kHz mono 16-bit, ready to load in Python.
+- **نزّل الصور (PNG)** - the waveform and spectrogram figures, for a report or slides.
+- **نزّل المقطع الحالي (WAV)** - one clip on its own.
 
-If there is no microphone, or the clips already exist as files, **Or load audio files** adds them to the selected speaker instead. The `sample-clips/` folder in this repository has three synthetic voices and one test clip each, so the whole app can be tried without recording anything.
+**تجربة سريعة** fills all fifteen slots with synthetic voice-like signals, so the whole app can be demonstrated, and the classifier tested, without recording anything.
 
-## Page 2: identifying
+## Tab 2 - الاختبار (the test)
 
-Record a test clip or load a file, press **Identify this voice**, and the page shows:
+Record three seconds or upload an audio file, and the page answers with the speaker, a confidence percentage, and the distance to each of the three voices. The model is built from whatever is enrolled in tab 1, and the model line at the top says how many clips and how many speakers it is using.
 
-- the best match and its mean similarity;
-- a row per speaker with the mean similarity over that speaker's five clips and the single best clip;
-- a row per enrolled clip with its own cosine similarity, sorted.
+There is also a built-in check: open the page with `?selftest` in the address and it runs a leave-one-out test over the fifteen clips (each clip is classified by a model built without it) and prints how many were correct.
 
-## How the matching works, in plain words
+## How the identification works, in plain words
 
-1. **One format for everything.** Every clip is decoded to 16 kHz mono, so a recorded clip and an uploaded mp3 are compared on the same footing.
-2. **Cut into frames.** The signal is cut into 32 ms frames every 10 ms. A voice does not change much in 32 ms, so each frame can be treated as a steady sound.
-3. **Describe each frame.** Each frame is windowed and sent through an FFT to get its spectrum. The spectrum is then summarised the way the ear hears it: 26 triangular filters spaced on the mel scale (closer together at low frequencies, further apart at high ones), the energy in each filter, the logarithm, and a DCT that turns the 26 log energies into 13 cepstral coefficients. Those 13 numbers are the MFCCs of the frame, a compact description of the shape of the spectrum rather than its exact frequencies.
-4. **Describe the clip.** Over all the frames of a clip, the mean and the standard deviation of coefficients 1 to 12 are kept. Coefficient 0 is dropped because it only measures loudness. That is 24 numbers per clip: where the voice sits and how much it moves.
-5. **Make the numbers comparable.** Each of the 24 numbers is standardised using the enrolled clips (subtract their mean, divide by their spread). Without this step the comparison mostly measures how loud and how bright everything is; with it, the comparison is about how this voice differs from the group.
-6. **Compare with cosine similarity.** Two clips are two vectors, and cosine similarity is the cosine of the angle between them: 1 means the same direction, 0 means unrelated, negative means pointing away. It ignores length, so a quiet clip and a loud clip of the same voice still score high.
-7. **Decide.** The test clip's similarities are averaged per speaker, and the highest average wins.
+1. Every clip is resampled to 16 kHz mono, and recordings are cut to exactly three seconds, so clips from different microphones are compared in the same format.
+2. The signal is cut into 25 ms frames every 10 ms, each frame is pre-emphasised and windowed, and an FFT gives its spectrum.
+3. The spectrum is summarised with 26 mel filters (spaced the way the ear hears), a logarithm, and a DCT that turns them into 13 MFCCs per frame. MFCCs describe the shape of the spectrum, which is what makes a voice recognisable.
+4. Frames that are almost silent are dropped (energy below 6% of the loudest frame), because silence carries no voice.
+5. Each clip becomes 24 numbers: the mean and the standard deviation of coefficients 1 to 12 over its frames. Coefficient 0 is skipped because it mostly measures loudness.
+6. The numbers are standardised using all the enrolled clips, then averaged per speaker to give one centre per voice.
+7. A test clip is standardised the same way, and its cosine similarity to each centre is computed: 1 means the same direction, 0 means unrelated. The similarities become percentages with a softmax, which is what the bars on the test tab show.
 
 ## What I checked
 
-The numbers below come from running the app in Chrome against the files in `sample-clips/`, and from running the same functions in Node:
+Run in Chrome against the live page:
 
 | check | result |
 |---|---|
-| identify `test-A.wav` | Speaker A, mean similarity **0.961** (B -0.394, C -0.643) |
-| identify `test-B.wav` | Speaker B, mean similarity **0.964** (A -0.455, C -0.507) |
-| identify `test-C.wav` | Speaker C, mean similarity **0.978** (B -0.528, A -0.590) |
-| recording path | a recorded clip is decoded, analysed and added as a 3.96 s clip |
-| ZIP from the page | 16 entries, every entry's CRC32 matches its data, `unzip -t` reports no errors |
-| FFT against a naive DFT | maximum difference 9.19e-07 |
+| recording a clip from the microphone | 1 clip saved, `2.97 s`, waveform drawn while recording and kept in the tile |
+| filling the dataset with the built-in demo | `15 / 15`, three spectrogram panels, footer `15 من 15 · إجمالي 47.3 ثانية` |
+| the ZIP export | 15 entries `dataset/ali/ali_1.wav` … `dataset/omar/omar_5.wav`, every entry a valid RIFF WAV, every CRC32 matching |
+| identifying a clip (test tab) | `sara`, confidence 100%, distance 1.52 against 5.62 and 8.75 for the other two |
+| leave-one-out self test | `15/15 صح` - every one of the fifteen clips classified correctly by a model that never saw it |
 
-The `sample-clips/` files are synthetic voice-like signals (a harmonic series shaped by two formants), not recordings of people. They exist so the app can be tested without a microphone, and they make the three "speakers" deliberately far apart. Real voices sit closer together, so expect smaller gaps between speakers on real recordings.
+The demo data is synthetic, so 15/15 says the pipeline is wired correctly, not that real voices are that easy. With real recordings expect mistakes, especially between similar voices and with a different microphone on the test clip.
 
 ## How to open it
 
-- **Live:** https://atabeeeeee385-code.github.io/audio-studio/ . This is the easy one: the page is served over https, which browsers require before they give a page the microphone.
-- **Local:** download the repository and open `index.html` in Chrome, Edge or Firefox. Double-clicking the file works and the file-loading path works. The microphone may be refused on `file://`; if so, serve the folder (`python -m http.server`) and open `http://localhost:8000`.
-
-Nothing to install, nothing to build, no dependencies. It needs a browser from the last few years: `MediaRecorder`, `decodeAudioData` and `AudioContext` are the only browser features used.
+- **Live:** https://atabeeeeee385-code.github.io/audio-studio/ . Use this one: browsers only give a page the microphone over https or on localhost.
+- **Local:** download `index.html` and open it in Chrome, Edge or Firefox. Everything except recording works from the file directly; the microphone may be refused on `file://`, so for recording serve the folder (`python -m http.server`) and open `http://localhost:8000`.
+- Add `?demo` to fill the fifteen slots automatically, and `?selftest` to run the leave-one-out check.
 
 ## What is in the folder
 
 ```
-index.html                  the whole app: markup, styles, audio, MFCC, ZIP
-sample-clips/               15 synthetic clips (3 voices x 5) + 3 test clips
-docs/enroll-page.png        page 1 while recording, with all 15 clips enrolled
-docs/identify-page.png      page 2 after identifying test-A.wav
+index.html            the whole app: markup, styles, recording, MFCC, matching, WAV and ZIP
+docs/data-tab.png     tab 1 with all fifteen clips and the analysis panels
+docs/test-tab.png     tab 2 after identifying a clip
 ```
 
-## Limits
+## Notes and limits
 
-- Three speakers and five clips each are fixed in the page; more would need a different interface.
-- It is closed-set: it always answers with the closest enrolled speaker. There is no "unknown speaker" threshold, so a stranger will still be matched to somebody.
-- Clips are compared by their average MFCC profile, which is a light speaker model. It is not a trained speaker-recognition system, and background noise, a different microphone or a very different distance from the microphone will pull the scores down.
-- The ZIP is written with the store method (no compression), because WAV files do not compress well and the code stays short.
+- Three speakers and five sentences are fixed in the file; more would need a different interface.
+- The clips live in memory. Reloading the page loses them, so download the ZIP when the dataset is done.
+- The classifier is closed-set: it always answers with the closest of the enrolled voices, even if the person talking is a stranger. The confidence bar is a softmax over three candidates, not a test for "unknown".
+- The ZIP is written with the store method (no compression), because WAV files do not compress and the code stays short.
+- Recording uses `ScriptProcessorNode`, which browsers have deprecated in favour of `AudioWorklet` but still support everywhere; that keeps the file dependency-free and short.
